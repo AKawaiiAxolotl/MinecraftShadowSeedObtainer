@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Shadow Seed Tool</title>
+
+  <style>
+    body {
+      background: #111;
+      color: white;
+      font-family: Arial;
+      text-align: center;
+      padding-top: 100px;
+    }
+
+    input {
+      width: 350px;
+      height: 35px;
+      font-size: 18px;
+      text-align: center;
+    }
+
+    button {
+      width: 160px;
+      height: 40px;
+      font-size: 16px;
+      margin-top: 20px;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+
+<body>
+
+<h2>Shadow Seed Calculator</h2>
+
+<input id="seedInput" placeholder="Enter world seed...">
+<br>
+
+<button id="shadowBtn" disabled>Get Shadow Seed</button>
+
+<script>
+/* =========================================
+   Constants from LCG.MMIX
+   ========================================= */
+
+const A = 6364136223846793005n;
+const B = 1442695040888963407n;
+
+/* 64-bit mask (simulate Java long overflow) */
+const MASK64 = (1n << 64n) - 1n;
+
+function u64(x) {
+  return x & MASK64;
+}
+
+/* =========================================
+   modInverse (Mth.modInverse equivalent)
+   Works mod 2^64 for odd numbers
+   ========================================= */
+
+function modInverse(a) {
+  a = u64(a);
+
+  if ((a & 1n) === 0n) {
+    throw new Error("No modular inverse exists (even number).");
+  }
+
+  let x = 1n;
+
+  // Newton iteration: doubles correct bits each step
+  for (let i = 0; i < 6; i++) {
+    x = u64(x * (2n - u64(a * x)));
+  }
+
+  return x;
+}
+
+/* =========================================
+   SeedMixer.mixSeed(seed, salt)
+   ========================================= */
+
+function mixSeed(seed, salt) {
+  seed = u64(seed);
+
+  seed = u64(seed * u64(seed * A + B));
+  seed = u64(seed + salt);
+
+  return seed;
+}
+
+/* =========================================
+   SeedMixer.solveRoot(c, root)
+   ========================================= */
+
+function solveRoot(c, root) {
+  root = BigInt(root);
+
+  for (let j = 1; j < 64; j <<= 1) {
+
+    // f(root) = A*root^2 + B*root + c
+    const f = u64(A * root * root + B * root + c);
+
+    // f'(root) = 2*A*root + B
+    const fp = u64(2n * A * root + B);
+
+    root = u64(root - f * modInverse(fp));
+  }
+
+  return root;
+}
+
+/* =========================================
+   WorldSeed.getShadowSeed(worldSeed)
+   ========================================= */
+
+function getShadowSeed(worldSeed) {
+  worldSeed = BigInt(worldSeed);
+
+  const nextSeed = mixSeed(worldSeed, 0n);
+
+  // (~worldSeed & 1)
+  const bit = (~worldSeed) & 1n;
+
+  return solveRoot(u64(-nextSeed), bit);
+}
+
+/* =========================================
+   UI Logic
+   ========================================= */
+
+const input = document.getElementById("seedInput");
+const button = document.getElementById("shadowBtn");
+
+input.addEventListener("input", () => {
+  try {
+    BigInt(input.value.trim());
+    button.disabled = false;
+  } catch {
+    button.disabled = true;
+  }
+});
+
+button.addEventListener("click", () => {
+  const seed = BigInt(input.value.trim());
+  const shadowSeed = getShadowSeed(seed);
+
+  input.value = shadowSeed.toString();
+});
+</script>
+
+</body>
+</html>
